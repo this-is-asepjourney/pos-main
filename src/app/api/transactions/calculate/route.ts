@@ -4,7 +4,7 @@ import { discountService } from "@/lib/services/discount-service";
 import { calculateOrder } from "@/lib/pricing-engine";
 import type { PricingPayload } from "@/types/pricing";
 import pool from "@/lib/db";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 export async function POST(request: Request) {
   try {

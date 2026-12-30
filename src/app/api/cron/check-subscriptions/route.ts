@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 export async function GET(request: Request) {
   // Verifikasi (opsional): Anda bisa tambahkan validasi token cron di header
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
         JOIN tenants t ON s.tenant_id = t.id
         WHERE s.status = 'active'
           AND s.current_period_end IS NOT NULL
-          AND s.current_period_end <= DATE_ADD(NOW(), INTERVAL 3 DAY)
+          AND s.current_period_end <= NOW() + INTERVAL '3 days'
           AND s.current_period_end > NOW()
           AND s.warning_sent_at IS NULL
       `);

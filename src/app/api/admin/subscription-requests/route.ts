@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getSuperAdminSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 /**
  * GET /api/admin/subscription-requests?status=pending|approved|rejected|all
@@ -33,17 +33,17 @@ export async function GET(request: NextRequest) {
 
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT 
-         sr.id, sr.tenant_id as tenantId, sr.tenant_name as tenantName,
-         sr.requested_plan_id as requestedPlanId, sr.requested_plan_name as requestedPlanName,
-         sr.current_plan_id as currentPlanId, sr.payment_method as paymentMethod,
-         sr.payment_proof_note as paymentProofNote, sr.payment_proof_url as paymentProofUrl, sr.amount_idr as amountIdr,
-         sr.status, sr.admin_note as adminNote,
-         sr.approved_by as approvedBy, sr.approved_at as approvedAt,
-         sr.rejected_at as rejectedAt, sr.created_at as createdAt,
-         sr.updated_at as updatedAt,
-         t.slug as tenantSlug, t.plan as tenantCurrentPlan, t.status as tenantStatus,
-         u.name as ownerName, u.email as ownerEmail,
-         au.name as approvedByName
+         sr.id, sr.tenant_id as "tenantId", sr.tenant_name as "tenantName",
+         sr.requested_plan_id as "requestedPlanId", sr.requested_plan_name as "requestedPlanName",
+         sr.current_plan_id as "currentPlanId", sr.payment_method as "paymentMethod",
+         sr.payment_proof_note as "paymentProofNote", sr.payment_proof_url as "paymentProofUrl", sr.amount_idr as "amountIdr",
+         sr.status, sr.admin_note as "adminNote",
+         sr.approved_by as "approvedBy", sr.approved_at as "approvedAt",
+         sr.rejected_at as "rejectedAt", sr.created_at as "createdAt",
+         sr.updated_at as "updatedAt",
+         t.slug as "tenantSlug", t.plan as "tenantCurrentPlan", t.status as "tenantStatus",
+         u.name as "ownerName", u.email as "ownerEmail",
+         au.name as "approvedByName"
        FROM subscription_requests sr
        LEFT JOIN tenants t ON t.id = sr.tenant_id
        LEFT JOIN users u ON u.id = t.owner_uid
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
          SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
          SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approved,
          SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejected,
-         SUM(CASE WHEN status = 'approved' THEN amount_idr ELSE 0 END) as totalApprovedRevenue
+         SUM(CASE WHEN status = 'approved' THEN amount_idr ELSE 0 END) as "totalApprovedRevenue"
        FROM subscription_requests`
     );
 

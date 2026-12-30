@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getSuperAdminSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 /**
  * POST /api/admin/subscription-requests/[id]/reject

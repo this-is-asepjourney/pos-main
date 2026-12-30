@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getSuperAdminSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 export async function GET() {
   try {
@@ -12,12 +12,12 @@ export async function GET() {
 
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT 
-         id, name, price_idr as priceIdr, billing_interval as billingInterval,
-         max_branches as maxBranches, max_products as maxProducts, max_users as maxUsers,
-         transactions_per_month as transactionsPerMonth,
-         feature_multi_branch as featureMultiBranch, feature_advanced_reports as featureAdvancedReports,
-         feature_excel_export as featureExcelExport, feature_api_access as featureApiAccess,
-         feature_loyalty as featureLoyalty, is_active as isActive, created_at as createdAt
+         id, name, price_idr as "priceIdr", billing_interval as "billingInterval",
+         max_branches as "maxBranches", max_products as "maxProducts", max_users as "maxUsers",
+         transactions_per_month as "transactionsPerMonth",
+         feature_multi_branch as "featureMultiBranch", feature_advanced_reports as "featureAdvancedReports",
+         feature_excel_export as "featureExcelExport", feature_api_access as "featureApiAccess",
+         feature_loyalty as "featureLoyalty", is_active as "isActive", created_at as "createdAt"
        FROM plans
        ORDER BY price_idr ASC`
     );

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import pool from "@/lib/db";
 import { getSuperAdminSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 export async function GET() {
   try {
@@ -13,11 +13,11 @@ export async function GET() {
 
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT 
-         t.id, t.name, t.slug, t.owner_uid as ownerUid, t.status, t.plan, t.created_at as createdAt,
-         u.name as ownerName, u.email as ownerEmail,
-         (SELECT COUNT(*) FROM members m WHERE m.tenant_id = t.id) as memberCount,
-         (SELECT COUNT(*) FROM products p WHERE p.tenant_id = t.id) as productCount,
-         (SELECT COALESCE(SUM(total_price), 0) FROM transactions tx WHERE tx.tenant_id = t.id AND tx.status = 'completed') as totalRevenue
+         t.id, t.name, t.slug, t.owner_uid as "ownerUid", t.status, t.plan, t.created_at as "createdAt",
+         u.name as "ownerName", u.email as "ownerEmail",
+         (SELECT COUNT(*) FROM members m WHERE m.tenant_id = t.id) as "memberCount",
+         (SELECT COUNT(*) FROM products p WHERE p.tenant_id = t.id) as "productCount",
+         (SELECT COALESCE(SUM(total_price), 0) FROM transactions tx WHERE tx.tenant_id = t.id AND tx.status = 'completed') as "totalRevenue"
        FROM tenants t
        LEFT JOIN users u ON u.id = t.owner_uid
        ORDER BY t.created_at DESC`

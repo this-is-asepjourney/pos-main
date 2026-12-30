@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getSuperAdminSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 /**
  * POST /api/admin/subscription-requests/[id]/approve
@@ -72,13 +72,13 @@ export async function POST(
       await conn.query(
         `INSERT INTO subscriptions (tenant_id, plan_id, status, current_period_start, current_period_end, payment_method, last_payment_at)
          VALUES (?, ?, 'active', ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-           plan_id = VALUES(plan_id),
+         ON CONFLICT (tenant_id) DO UPDATE SET
+           plan_id = EXCLUDED.plan_id,
            status = 'active',
-           current_period_start = VALUES(current_period_start),
-           current_period_end = VALUES(current_period_end),
-           payment_method = VALUES(payment_method),
-           last_payment_at = VALUES(last_payment_at),
+           current_period_start = EXCLUDED.current_period_start,
+           current_period_end = EXCLUDED.current_period_end,
+           payment_method = EXCLUDED.payment_method,
+           last_payment_at = EXCLUDED.last_payment_at,
            trial_ends_at = NULL,
            cancelled_at = NULL`,
         [req.tenant_id, req.requested_plan_id, now, periodEnd, finalPaymentMethod, now]

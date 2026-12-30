@@ -1,30 +1,33 @@
-# Dokploy configuration file (can also be used as standard docker-compose)
-version: '3.8'
-
 services:
   web:
     build:
       context: .
       dockerfile: Dockerfile
     image: professional-pos-cashier:latest
+    container_name: bro-pos-web
     ports:
-      - "4000:4000"
-    networks:
-      - dokploy-network
+      - "${APP_PORT:-4000}:4000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - NODE_ENV=production
       - PORT=4000
-      # -- Database Settings --
-      # In Dokploy, you will set these in the "Environment" tab of your application
-      - MYSQL_HOST=${MYSQL_HOST}
-      - MYSQL_PORT=${MYSQL_PORT:-3306}
-      - MYSQL_USER=${MYSQL_USER}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
-      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - TZ=${TZ:-Asia/Jakarta}
+      # -- PostgreSQL Database --
+      - POSTGRES_HOST=${POSTGRES_HOST:-192.168.25.105}
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
+      - POSTGRES_USER=${POSTGRES_USER:-fadb}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB:-fadb}
+      - POSTGRES_SSL=${POSTGRES_SSL:-false}
+      # -- MinIO S3 Object Storage --
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-192.168.25.105}
+      - MINIO_PORT=${MINIO_PORT:-9000}
+      - MINIO_USE_SSL=${MINIO_USE_SSL:-false}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-admin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
+      - MINIO_BUCKET_NAME=${MINIO_BUCKET_NAME:-pos-bucket}
       # -- Application Secrets --
       - JWT_SECRET=${JWT_SECRET}
+      - NEXT_PUBLIC_QRIS_STATIC_PAYLOAD=${NEXT_PUBLIC_QRIS_STATIC_PAYLOAD:-}
     restart: unless-stopped
-
-networks:
-  dokploy-network:
-    external: true

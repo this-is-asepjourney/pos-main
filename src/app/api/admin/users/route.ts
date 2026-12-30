@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { v4 as uuidv4 } from "uuid";
 import pool from "@/lib/db";
 import { getSuperAdminSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 export async function GET() {
   try {
@@ -14,8 +14,8 @@ export async function GET() {
 
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT 
-         id, email, name, is_superadmin as isSuperadmin, created_at as createdAt,
-         (SELECT COUNT(*) FROM members m WHERE m.user_id = users.id) as tenantCount
+         id, email, name, is_superadmin as "isSuperadmin", created_at as "createdAt",
+         (SELECT COUNT(*) FROM members m WHERE m.user_id = users.id) as "tenantCount"
        FROM users
        ORDER BY created_at DESC`
     );

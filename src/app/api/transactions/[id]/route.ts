@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import pool from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 type Params = { params: Promise<{ id: string }> };
 

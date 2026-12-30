@@ -1,6 +1,6 @@
 import Link from "next/link";
 import pool from "@/lib/db";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 import { formatCurrency } from "@/lib/format";
 import {
   ArrowLeft,
@@ -29,15 +29,15 @@ export default async function PricingPage() {
   let plans: any[] = [];
   try {
     const [rows] = await pool.query<RowDataPacket[]>(
-      `SELECT id, name, price_idr as priceIdr, billing_interval as billingInterval,
-              max_branches as maxBranches, max_products as maxProducts, max_users as maxUsers,
-              transactions_per_month as transactionsPerMonth,
-              feature_multi_branch as featureMultiBranch,
-              feature_advanced_reports as featureAdvancedReports,
-              feature_excel_export as featureExcelExport,
-              feature_api_access as featureApiAccess,
-              feature_loyalty as featureLoyalty
-       FROM plans WHERE is_active = 1 ORDER BY price_idr ASC`
+      `SELECT id, name, price_idr as "priceIdr", billing_interval as "billingInterval",
+              max_branches as "maxBranches", max_products as "maxProducts", max_users as "maxUsers",
+              transactions_per_month as "transactionsPerMonth",
+              feature_multi_branch as "featureMultiBranch",
+              feature_advanced_reports as "featureAdvancedReports",
+              feature_excel_export as "featureExcelExport",
+              feature_api_access as "featureApiAccess",
+              feature_loyalty as "featureLoyalty"
+       FROM plans WHERE is_active = TRUE ORDER BY price_idr ASC`
     );
     plans = rows;
   } catch (e) {

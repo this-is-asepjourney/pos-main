@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 import { signAccessToken, accessTokenCookieOptions, refreshTokenCookieOptions } from "@/lib/auth";
 import { verifyPassword, hashPassword, createSession, logAuthAction } from "@/lib/auth-service";
 

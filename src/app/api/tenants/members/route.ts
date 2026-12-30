@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import pool from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 export async function GET() {
   try {
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     await pool.query(
       `INSERT INTO members (id, tenant_id, user_id, email, name, role, branch_ids, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'active')
-       ON DUPLICATE KEY UPDATE role = VALUES(role), branch_ids = VALUES(branch_ids), status = 'active'`,
+       ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = EXCLUDED.role, branch_ids = EXCLUDED.branch_ids, status = 'active'`,
       [id, session.tenantId, body.userId, body.email, body.name, body.role, JSON.stringify(body.branchIds)],
     );
 

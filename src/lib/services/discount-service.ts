@@ -1,5 +1,5 @@
 import pool from "@/lib/db";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 import type { DiscountRule, DiscountVoucher } from "@/types/pricing";
 
 // Simple in-memory cache to prevent DB spam on calculateOrder

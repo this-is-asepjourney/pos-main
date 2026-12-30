@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 import { v4 as uuidv4 } from "uuid";
 
 /**
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
 
     // Validate plan exists
     const [plans] = await pool.query<RowDataPacket[]>(
-      "SELECT id, name, price_idr, billing_interval FROM plans WHERE id = ? AND is_active = 1 LIMIT 1",
+      "SELECT id, name, price_idr, billing_interval FROM plans WHERE id = ? AND is_active = TRUE LIMIT 1",
       [planId]
     );
 
@@ -72,9 +72,9 @@ export async function POST(request: Request) {
         await conn.query(
           `INSERT INTO subscriptions (tenant_id, plan_id, status, current_period_start, current_period_end, payment_method)
            VALUES (?, ?, 'active', ?, NULL, 'free')
-           ON DUPLICATE KEY UPDATE
-             plan_id = VALUES(plan_id), status = 'active',
-             current_period_start = VALUES(current_period_start),
+           ON CONFLICT (tenant_id) DO UPDATE SET
+             plan_id = EXCLUDED.plan_id, status = 'active',
+             current_period_start = EXCLUDED.current_period_start,
              current_period_end = NULL, payment_method = 'free',
              trial_ends_at = NULL, cancelled_at = NULL`,
           [session.tenantId, planId, now]
@@ -116,7 +116,7 @@ export async function POST(request: Request) {
       await conn.query(
         `INSERT INTO subscriptions (tenant_id, plan_id, status)
          VALUES (?, ?, 'pending_approval')
-         ON DUPLICATE KEY UPDATE status = 'pending_approval'`,
+         ON CONFLICT (tenant_id) DO UPDATE SET status = 'pending_approval'`,
         [session.tenantId, currentPlanId]
       );
 

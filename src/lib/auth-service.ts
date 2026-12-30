@@ -1,5 +1,5 @@
 import pool from "@/lib/db";
-import type { RowDataPacket, ResultSetHeader } from "mysql2";
+import type { RowDataPacket, ResultSetHeader } from "@/lib/db";
 import argon2 from "argon2";
 import crypto from "crypto";
 

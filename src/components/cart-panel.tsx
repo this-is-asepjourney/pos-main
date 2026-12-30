@@ -57,7 +57,7 @@ export function CartPanel({
     (!pricingResult?.errors);
 
   return (
-    <section className="flex h-full flex-col rounded-[2rem] bg-slate-950 p-5 text-white shadow-2xl shadow-slate-950/20">
+    <section className="flex h-full flex-col rounded-[2.5rem] bg-slate-950 p-6 text-white shadow-2xl ring-1 ring-white/5">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm text-slate-400">Keranjang</p>
@@ -79,16 +79,16 @@ export function CartPanel({
         </div>
       </div>
 
-      <div className="mt-6 flex-1 space-y-3 overflow-y-auto pr-1">
+      <div className="no-scrollbar mt-8 flex-1 space-y-4 overflow-y-auto pr-2">
         {cart.length ? (
           cart.map((item) => (
-            <div key={item.productId} className="rounded-3xl bg-white/8 p-4">
+            <div key={item.productId} className="group relative rounded-2xl bg-white/5 p-4 ring-1 ring-white/5 transition-all hover:bg-white/10 hover:ring-white/10">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <ProductImage
                     src={item.imageUrl}
                     name={item.name}
-                    className="size-12 rounded-2xl"
+                    className="size-14 rounded-xl object-cover shadow-sm"
                   />
                   <div className="min-w-0">
                     <p className="truncate font-bold">{item.name}</p>
@@ -98,7 +98,7 @@ export function CartPanel({
                 <button
                   type="button"
                   onClick={() => onRemove(item.productId)}
-                  className="rounded-xl p-2 text-slate-400 transition hover:bg-white/10 hover:text-rose-200"
+                  className="rounded-full p-2 text-slate-400 opacity-60 transition-all hover:bg-rose-500/20 hover:text-rose-400 hover:opacity-100"
                   aria-label={`Hapus ${item.name}`}
                 >
                   <Trash2 size={16} />
@@ -142,8 +142,8 @@ export function CartPanel({
               type="text"
               value={voucherCode}
               onChange={(e) => onVoucherCodeChange?.(e.target.value.toUpperCase())}
-              placeholder="Kode Voucher..."
-              className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm font-bold uppercase tracking-wider outline-none ring-cyan-300/40 transition placeholder:text-slate-500 focus:ring-2"
+              placeholder="Ketik kode promo..."
+              className="w-full rounded-xl bg-white/5 px-4 py-3 text-sm font-bold uppercase tracking-wider text-white outline-none ring-1 ring-white/10 transition-all placeholder:text-slate-500 placeholder:normal-case focus:bg-white/10 focus:ring-2 focus:ring-cyan-400/50"
             />
           </div>
         </label>
@@ -160,10 +160,10 @@ export function CartPanel({
               type="button"
               onClick={() => onPaymentMethodChange(method.value)}
               className={clsx(
-                "rounded-2xl px-3 py-2 text-sm font-bold transition",
+                "rounded-xl px-3 py-2.5 text-sm font-bold transition-all duration-200",
                 paymentMethod === method.value
-                  ? "bg-cyan-400 text-slate-950"
-                  : "bg-white/10 text-slate-300 hover:bg-white/15",
+                  ? "bg-cyan-500 text-slate-950 shadow-[0_0_12px_rgba(6,182,212,0.4)] ring-1 ring-cyan-400"
+                  : "bg-white/5 text-slate-400 ring-1 ring-white/10 hover:bg-white/10 hover:text-white",
               )}
             >
               {method.label}
@@ -208,38 +208,38 @@ export function CartPanel({
             onChange={(event) => onPaidAmountChange(Number(event.target.value))}
             placeholder="0"
             readOnly={paymentMethod === "qris"}
-            className="mt-2 w-full rounded-2xl border border-white/10 bg-white/10 px-4 py-3 text-lg font-bold outline-none ring-cyan-300/40 transition placeholder:text-slate-500 read-only:text-cyan-100 focus:ring-4"
+            className="mt-2 w-full rounded-xl bg-white/5 px-4 py-3.5 text-xl font-black text-white outline-none ring-1 ring-white/10 transition-all placeholder:text-slate-600 read-only:text-cyan-300 focus:bg-white/10 focus:ring-2 focus:ring-cyan-400/50"
           />
         </label>
 
-        <div className="space-y-2 rounded-3xl bg-white p-4 text-slate-950">
-          <div className="flex justify-between text-sm text-slate-500">
+        <div className="space-y-2.5 rounded-2xl bg-white p-5 text-slate-950 shadow-inner">
+          <div className="flex justify-between text-sm font-medium text-slate-500">
             <span>Total item</span>
-            <span>{cart.reduce((sum, item) => sum + item.qty, 0)} item</span>
+            <span className="font-bold text-slate-700">{cart.reduce((sum, item) => sum + item.qty, 0)} item</span>
           </div>
-          <div className="flex justify-between text-sm text-slate-500">
+          <div className="flex justify-between text-sm font-medium text-slate-500">
             <span>Subtotal</span>
-            <span>{formatCurrency(pricingResult?.subtotal ?? cart.reduce((sum, item) => sum + item.subtotal, 0))}</span>
+            <span className="font-bold text-slate-700">{formatCurrency(pricingResult?.subtotal ?? cart.reduce((sum, item) => sum + item.subtotal, 0))}</span>
           </div>
           {pricingResult?.discountAmount > 0 && (
             <div className="flex justify-between text-sm font-bold text-emerald-600">
-              <span>Diskon</span>
+              <span>Diskon Promo</span>
               <span>-{formatCurrency(pricingResult.discountAmount)}</span>
             </div>
           )}
           {pricingResult?.taxAmount > 0 && (
-            <div className="flex justify-between text-sm font-semibold text-rose-600">
-              <span>Pajak</span>
+            <div className="flex justify-between text-sm font-semibold text-rose-500">
+              <span>Pajak Transaksi</span>
               <span>+{formatCurrency(pricingResult.taxAmount)}</span>
             </div>
           )}
-          <div className="flex justify-between text-sm font-black text-slate-900 border-t border-slate-100 mt-2 pt-2">
-            <span>Total Bayar</span>
-            <span className="text-lg">{formatCurrency(total)}</span>
+          <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 text-sm font-black text-slate-900">
+            <span>Total Pembayaran</span>
+            <span className="text-xl tracking-tight text-indigo-600">{formatCurrency(total)}</span>
           </div>
-          <div className="flex items-end justify-between border-t border-slate-200 pt-3">
-            <span className="font-bold">Kembalian</span>
-            <span className="text-xl font-black text-cyan-700">{formatCurrency(change)}</span>
+          <div className="mt-1 flex items-end justify-between border-t border-slate-100 pt-3">
+            <span className="font-bold text-slate-500">Kembalian</span>
+            <span className="text-2xl font-black tracking-tight text-emerald-500">{formatCurrency(change)}</span>
           </div>
         </div>
 
@@ -247,9 +247,10 @@ export function CartPanel({
           type="button"
           disabled={!canCheckout}
           onClick={onCheckout}
-          className="w-full rounded-2xl bg-cyan-400 px-5 py-4 text-base font-black text-slate-950 transition hover:bg-cyan-300 disabled:bg-slate-700 disabled:text-slate-400"
+          className="group relative w-full overflow-hidden rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-4 text-base font-black text-white shadow-[0_0_20px_rgba(6,182,212,0.3)] transition-all duration-300 hover:scale-[1.02] hover:shadow-[0_0_30px_rgba(6,182,212,0.5)] active:scale-[0.98] disabled:pointer-events-none disabled:bg-slate-800 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:shadow-none"
         >
-          {isCheckingOut ? "Memproses..." : "Checkout Sekarang"}
+          <div className="absolute inset-0 bg-white/20 translate-y-full transition-transform duration-300 group-hover:translate-y-0" />
+          <span className="relative">{isCheckingOut ? "Memproses Transaksi..." : "Selesaikan Pembayaran"}</span>
         </button>
       </div>
     </section>

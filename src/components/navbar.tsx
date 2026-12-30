@@ -23,7 +23,8 @@ import {
   Package,
   Clock,
   Activity,
-  Sparkles
+  Sparkles,
+  Users
 } from "lucide-react";
 import { useAuth } from "@/components/app-provider";
 import { BrandMark } from "@/components/brand-mark";
@@ -43,6 +44,7 @@ const navItems = [
   { label: "Produk", href: "/products", icon: Package, roles: ["owner", "admin"] },
   { label: "Shift", href: "/attendance", icon: Clock, roles: ["owner", "admin", "cashier"] },
   { label: "Diskon", href: "/discounts", icon: Sparkles, roles: ["owner", "admin"] },
+  { label: "Karyawan", href: "/team", icon: Users, roles: ["owner", "admin"] },
   { label: "Pengaturan", href: "/settings", icon: Building2, roles: ["owner", "admin"] },
   { label: "Log Aktivitas", href: "/activity-logs", icon: Activity, roles: ["owner", "admin"] },
   { label: "Langganan", href: "/subscription", icon: CreditCard, roles: ["owner"] },
@@ -122,10 +124,10 @@ export function Navbar() {
 
   return (
     <>
-      <aside className="flex w-full flex-col gap-6 border-b border-white/10 bg-slate-950 px-4 py-4 text-white lg:min-h-screen lg:w-72 lg:border-b-0 lg:border-r lg:px-5">
+      <aside className="flex w-full flex-col gap-6 bg-slate-950 px-4 py-5 text-white shadow-2xl lg:min-h-screen lg:w-72 lg:px-6">
         <div className="flex items-center justify-between lg:block">
-          <Link href="/" aria-label="Bro-POS home">
-            <BrandMark textClassName="text-white" />
+          <Link href="/" aria-label="Bro-POS home" className="group flex items-center gap-2">
+            <BrandMark textClassName="text-white transition group-hover:text-cyan-50" />
           </Link>
           <div className="flex items-center gap-3 lg:hidden">
             <div className="text-right">
@@ -135,7 +137,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={handleLogout}
-              className="rounded-xl bg-white/10 p-2 text-slate-200 transition hover:bg-white/20"
+              className="rounded-full bg-white/5 p-2.5 text-slate-300 shadow-sm ring-1 ring-white/10 transition-all hover:bg-rose-500/10 hover:text-rose-400 hover:ring-rose-500/20"
             >
               <LogOut size={16} />
             </button>
@@ -145,7 +147,7 @@ export function Navbar() {
         {tenantId ? (
         <Link
           href="/select-tenant"
-          className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-sm font-bold text-white transition hover:bg-white/10"
+          className="group flex items-center gap-3 rounded-2xl bg-gradient-to-b from-white/10 to-white/5 px-4 py-3.5 text-sm font-bold text-white shadow-sm ring-1 ring-white/10 transition-all hover:from-white/15 hover:to-white/10 hover:shadow-md hover:ring-white/20"
         >
           <Building2 size={18} className="text-cyan-300" />
           <div className="min-w-0 flex-1">
@@ -159,7 +161,7 @@ export function Navbar() {
         </Link>
       ) : null}
 
-      <nav className="flex gap-2 overflow-x-auto pb-2 lg:pb-0 lg:flex-col lg:overflow-visible [&::-webkit-scrollbar]:hidden scroll-smooth">
+      <nav className="no-scrollbar flex gap-2 overflow-x-auto pb-2 lg:pb-0 lg:flex-col lg:overflow-visible scroll-smooth">
         {navItems
           .filter((item) => item.roles.includes(role))
           .map((item) => {
@@ -170,13 +172,13 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 className={clsx(
-                  "flex min-w-max items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition",
+                  "group flex min-w-max items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-200",
                   active
-                    ? "bg-white text-slate-950 shadow-lg shadow-black/20"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white",
+                    ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md shadow-cyan-500/20 ring-1 ring-cyan-400/50"
+                    : "text-slate-400 hover:bg-white/5 hover:text-white",
                 )}
               >
-                <Icon size={18} />
+                <Icon size={18} className={clsx("transition-transform duration-200", active ? "scale-110" : "group-hover:scale-110 group-hover:text-cyan-400")} />
                 {item.label}
               </Link>
             );
@@ -185,9 +187,9 @@ export function Navbar() {
           <div className="flex shrink-0 lg:mt-4 lg:block lg:border-t lg:border-white/10 lg:pt-4">
             <Link
               href="/admin"
-              className="flex min-w-max items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-emerald-400 hover:bg-white/10 transition"
+              className="group flex min-w-max items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-emerald-400 hover:bg-emerald-400/10 hover:text-emerald-300 transition-all duration-200 ring-1 ring-emerald-400/20 hover:ring-emerald-400/40"
             >
-              <ShieldCheck size={18} />
+              <ShieldCheck size={18} className="transition-transform group-hover:scale-110" />
               Admin Panel
             </Link>
           </div>
@@ -199,10 +201,10 @@ export function Navbar() {
               setShowNotifModal(true);
               setUnreadCount(0);
             }}
-            className="flex min-w-max items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition"
+            className="group flex w-full min-w-max items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-slate-400 hover:bg-white/5 hover:text-white transition-all duration-200"
           >
             <div className="flex items-center gap-3">
-              <Bell size={18} />
+              <Bell size={18} className="transition-transform group-hover:scale-110 group-hover:text-amber-400" />
               Notifikasi
             </div>
             {unreadCount > 0 && (
@@ -214,9 +216,9 @@ export function Navbar() {
           
           <button
             onClick={() => setShowFeedbackModal(true)}
-            className="flex min-w-max items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition"
+            className="group flex w-full min-w-max items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-slate-400 hover:bg-white/5 hover:text-white transition-all duration-200"
           >
-            <MessageSquareWarning size={18} />
+            <MessageSquareWarning size={18} className="transition-transform group-hover:scale-110 group-hover:text-rose-400" />
             Bantuan & Laporan
           </button>
         </div>
@@ -224,16 +226,16 @@ export function Navbar() {
 
 
 
-      <div className="mt-auto hidden rounded-3xl border border-white/10 bg-white/5 p-4 lg:block">
-        <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Operator</p>
-        <p className="mt-2 font-semibold">{displayName}</p>
-        <p className="mt-1 text-xs uppercase tracking-[0.18em] text-cyan-300">{role}</p>
+      <div className="mt-auto hidden rounded-2xl bg-gradient-to-br from-white/10 to-transparent p-5 ring-1 ring-white/10 lg:block">
+        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Operator</p>
+        <p className="mt-1.5 font-bold text-white">{displayName}</p>
+        <p className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.15em] text-cyan-400">{role}</p>
         <button
           type="button"
           onClick={handleLogout}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white/10 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/15"
+          className="group mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-semibold text-slate-300 ring-1 ring-white/10 transition-all hover:bg-rose-500/10 hover:text-rose-400 hover:ring-rose-500/20"
         >
-          <LogOut size={16} />
+          <LogOut size={16} className="transition-transform group-hover:-translate-x-1" />
           Keluar
         </button>
       </div>
@@ -278,8 +280,8 @@ export function Navbar() {
 
       {/* Feedback Modal */}
       {showFeedbackModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-[2rem] bg-white p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-md">
+          <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl ring-1 ring-slate-900/5 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
                 <MessageSquareWarning size={20} className="text-rose-500" />

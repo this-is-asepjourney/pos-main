@@ -13,12 +13,7 @@ export async function GET(request: Request) {
     const bucketName = process.env.MINIO_BUCKET_NAME || "pos-bucket";
 
     // Stream file directly from MinIO (server-side), no redirect to MinIO port
-    const stream: NodeJS.ReadableStream = await new Promise((resolve, reject) => {
-      minioClient.getObject(bucketName, path, (err, dataStream) => {
-        if (err) return reject(err);
-        resolve(dataStream);
-      });
-    });
+    const stream = await minioClient.getObject(bucketName, path);
 
     // Detect content type from extension
     const ext = path.split(".").pop()?.toLowerCase() ?? "";

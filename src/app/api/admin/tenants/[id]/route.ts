@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getSuperAdminSession } from "@/lib/auth";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -14,16 +14,16 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
     const [tenants] = await pool.query<RowDataPacket[]>(
       `SELECT 
-         t.id, t.name, t.slug, t.owner_uid as ownerUid, t.status, t.plan,
-         t.branch_count as branchCount, t.settings, t.created_at as createdAt,
-         u.name as ownerName, u.email as ownerEmail,
-         s.status as subStatus, s.plan_id as planId,
-         s.trial_ends_at as trialEndsAt, s.current_period_start as periodStart,
-         s.current_period_end as periodEnd, s.last_payment_at as lastPaymentAt,
-         (SELECT COUNT(*) FROM members m WHERE m.tenant_id = t.id) as memberCount,
-         (SELECT COUNT(*) FROM products p WHERE p.tenant_id = t.id) as productCount,
-         (SELECT COALESCE(SUM(total_price),0) FROM transactions tx WHERE tx.tenant_id = t.id AND tx.status='completed') as totalRevenue,
-         (SELECT COUNT(*) FROM transactions tx WHERE tx.tenant_id = t.id AND tx.status='completed') as totalTransactions
+         t.id, t.name, t.slug, t.owner_uid as "ownerUid", t.status, t.plan,
+         t.branch_count as "branchCount", t.settings, t.created_at as "createdAt",
+         u.name as "ownerName", u.email as "ownerEmail",
+         s.status as "subStatus", s.plan_id as "planId",
+         s.trial_ends_at as "trialEndsAt", s.current_period_start as "periodStart",
+         s.current_period_end as "periodEnd", s.last_payment_at as "lastPaymentAt",
+         (SELECT COUNT(*) FROM members m WHERE m.tenant_id = t.id) as "memberCount",
+         (SELECT COUNT(*) FROM products p WHERE p.tenant_id = t.id) as "productCount",
+         (SELECT COALESCE(SUM(total_price),0) FROM transactions tx WHERE tx.tenant_id = t.id AND tx.status='completed') as "totalRevenue",
+         (SELECT COUNT(*) FROM transactions tx WHERE tx.tenant_id = t.id AND tx.status='completed') as "totalTransactions"
        FROM tenants t
        LEFT JOIN users u ON u.id = t.owner_uid
        LEFT JOIN subscriptions s ON s.tenant_id = t.id
@@ -40,8 +40,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
     // Members
     const [members] = await pool.query<RowDataPacket[]>(
-      `SELECT m.id, m.role, m.status, m.joined_at as joinedAt,
-              u.id as userId, u.name, u.email
+      `SELECT m.id, m.role, m.status, m.joined_at as "joinedAt",
+              u.id as "userId", u.name, u.email
        FROM members m
        JOIN users u ON u.id = m.user_id
        WHERE m.tenant_id = ?
@@ -51,14 +51,14 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
     // Branches
     const [branches] = await pool.query<RowDataPacket[]>(
-      "SELECT id, name, address, phone, is_active as isActive, created_at as createdAt FROM branches WHERE tenant_id = ? ORDER BY created_at ASC",
+      `SELECT id, name, address, phone, is_active as "isActive", created_at as "createdAt" FROM branches WHERE tenant_id = ? ORDER BY created_at ASC`,
       [id]
     );
 
     // Recent transactions
     const [recentTx] = await pool.query<RowDataPacket[]>(
-      `SELECT id, invoice_code as invoiceCode, total_price as totalPrice, payment_method as paymentMethod,
-              status, created_at as createdAt
+      `SELECT id, invoice_code as "invoiceCode", total_price as "totalPrice", payment_method as "paymentMethod",
+              status, created_at as "createdAt"
        FROM transactions WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 10`,
       [id]
     );
