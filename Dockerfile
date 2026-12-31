@@ -4,17 +4,27 @@ RUN apk add --no-cache libc6-compat
 WORKDIR /app
 # Install dependencies based on the preferred package manager
 COPY package.json package-lock.json* ./
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 
 # Stage 2: Builder
 FROM node:20-alpine AS builder
+RUN apk add --no-cache libc6-compat
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
+ARG NEXT_PUBLIC_QRIS_STATIC_PAYLOAD=""
+ARG NODE_MAX_OLD_SPACE_SIZE=1024
+ARG NEXT_BUILD_CPUS=1
+
 # Environment variables must be present at build time
-# If you have secrets, pass them via Docker build args or compose env
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_PUBLIC_QRIS_STATIC_PAYLOAD=${NEXT_PUBLIC_QRIS_STATIC_PAYLOAD}
+ENV NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}"
+ENV NEXT_BUILD_CPUS=${NEXT_BUILD_CPUS}
+ENV UV_THREADPOOL_SIZE=2
+ENV RAYON_NUM_THREADS=1
+ENV TOKIO_WORKER_THREADS=1
 
 # Note: Server-side vars like POSTGRES_HOST, MINIO_ENDPOINT, JWT_SECRET
 # are read at runtime and do not need to be baked into the image.
@@ -22,6 +32,7 @@ RUN npm run build
 
 # Stage 3: Runner
 FROM node:20-alpine AS runner
+RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
 ENV NODE_ENV=production

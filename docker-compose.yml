@@ -3,6 +3,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_QRIS_STATIC_PAYLOAD: ${NEXT_PUBLIC_QRIS_STATIC_PAYLOAD:-}
+        NODE_MAX_OLD_SPACE_SIZE: ${NODE_MAX_OLD_SPACE_SIZE:-1024}
+        NEXT_BUILD_CPUS: ${NEXT_BUILD_CPUS:-1}
     image: professional-pos-cashier:latest
     container_name: bro-pos-web
     ports:
