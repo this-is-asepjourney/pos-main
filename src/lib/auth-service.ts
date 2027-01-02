@@ -40,11 +40,12 @@ export async function revokeSession(sid: string) {
 export async function logAuthAction(userId: string | null, tenantId: string | null, action: string, req: Request, metadata: any = {}) {
   const ip = req.headers.get("x-forwarded-for") || "unknown";
   const userAgent = req.headers.get("user-agent") || "unknown";
-  
+  const logId = crypto.randomUUID();
+
   await pool.query(
     `INSERT INTO auth_logs (id, user_id, tenant_id, action, ip_address, device_info, metadata)
-     VALUES (UUID(), ?, ?, ?, ?, ?, ?)`,
-    [userId, tenantId, action, ip, userAgent, JSON.stringify(metadata)]
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [logId, userId, tenantId, action, ip, userAgent, JSON.stringify(metadata)]
   );
 }
 

@@ -1,12 +1,13 @@
 "use client";
 
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
-import { Boxes, Download, FileSpreadsheet, ImageUp, LoaderCircle, PackagePlus, PencilLine, Plus, Save, Search, Trash2 } from "lucide-react";
+import { Boxes, Download, FileSpreadsheet, History, ImageUp, LoaderCircle, PackagePlus, PencilLine, Plus, Save, Search, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ProductImage } from "@/components/product-image";
 import { SuccessPopup } from "@/components/success-popup";
 import { useAuth } from "@/components/app-provider";
 import { formatCurrency, formatDateTime } from "@/lib/format";
+import { getStockMovements } from "@/services/customer-service";
 import {
   createCategory,
   createProduct,
@@ -19,11 +20,12 @@ import {
   updateCategory,
   updateProduct,
 } from "@/services/product-service";
-import type { Category, Product, ProductInput } from "@/types/pos";
+import type { Category, Product, ProductInput, StockMovement } from "@/types/pos";
 
 const emptyForm: ProductInput = {
   name: "",
   price: 0,
+  costPrice: 0,
   stock: 0,
   categoryId: "",
   categoryName: "",
@@ -81,6 +83,22 @@ export default function ProductsPage() {
   const [restockProductId, setRestockProductId] = useState<string | null>(null);
   const [restockQty, setRestockQty] = useState(1);
   const [restocking, setRestocking] = useState(false);
+  const [showMovements, setShowMovements] = useState(false);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [loadingMovements, setLoadingMovements] = useState(false);
+
+  const openStockCard = async () => {
+    setShowMovements(true);
+    setLoadingMovements(true);
+    try {
+      const data = await getStockMovements({ limit: 100 });
+      setMovements(data);
+    } catch (err) {
+      console.error("Gagal memuat kartu stok:", err);
+    } finally {
+      setLoadingMovements(false);
+    }
+  };
 
   const fetchData = async () => {
     if (!tenantId) return;
@@ -118,7 +136,7 @@ export default function ProductsPage() {
   const filteredProducts = useMemo(
     () =>
       products.filter((product) =>
-        `${product.name} ${product.categoryName} ${product.sku ?? ""}`
+        `${product.name} ${product.categoryName} ${product.sku ?? ""} ${product.barcode ?? ""}`
           .toLowerCase()
           .includes(query.toLowerCase()),
       ),
@@ -227,6 +245,7 @@ export default function ProductsPage() {
     setForm({
       name: product.name,
       price: product.price,
+      costPrice: product.costPrice ?? 0,
       stock: product.stock,
       categoryId: product.categoryId,
       categoryName: product.categoryName,
@@ -423,17 +442,93 @@ export default function ProductsPage() {
   return (
     <AppShell allowedRoles={["admin"]}>
       <SuccessPopup message={successPopup} onClose={() => setSuccessPopup("")} />
+      {showMovements && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-6 py-4">
+              <div className="flex items-center gap-2">
+                <History size={20} className="text-cyan-600" />
+                <h3 className="text-lg font-black text-slate-900">Kartu Stok (Mutasi Inventori)</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMovements(false)}
+                className="rounded-xl p-2 text-slate-400 hover:bg-slate-200"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto p-5">
+              {loadingMovements ? (
+                <p className="py-8 text-center text-sm text-slate-500">Memuat mutasi stok...</p>
+              ) : movements.length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">Belum ada riwayat mutasi stok.</p>
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 uppercase text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2.5">Waktu</th>
+                      <th className="px-3 py-2.5">Produk</th>
+                      <th className="px-3 py-2.5">Tipe</th>
+                      <th className="px-3 py-2.5 text-right">Perubahan</th>
+                      <th className="px-3 py-2.5 text-right">Sebelum → Sesudah</th>
+                      <th className="px-3 py-2.5">Catatan / Operator</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {movements.map((m) => (
+                      <tr key={m.id}>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-slate-500">
+                          {formatDateTime(m.createdAt)}
+                        </td>
+                        <td className="px-3 py-2.5 font-bold text-slate-900">{m.productName}</td>
+                        <td className="px-3 py-2.5">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase text-slate-700">
+                            {m.type}
+                          </span>
+                        </td>
+                        <td
+                          className={`px-3 py-2.5 text-right font-black ${
+                            m.qtyDelta >= 0 ? "text-emerald-600" : "text-rose-600"
+                          }`}
+                        >
+                          {m.qtyDelta >= 0 ? `+${m.qtyDelta}` : m.qtyDelta}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-semibold text-slate-600">
+                          {m.stockBefore} → {m.stockAfter}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-600">
+                          <p>{m.note || "-"}</p>
+                          <p className="text-[10px] text-slate-400">{m.userName || "System"}</p>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       <div className="grid gap-6 p-4 xl:grid-cols-[410px_1fr] xl:p-6">
         <section className="space-y-4">
           <div className="rounded-[2rem] bg-slate-950 p-6 text-white shadow-xl">
             <p className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.18em] text-cyan-200">
               <Boxes size={17} />
-              Inventory
+              Inventory v2.5
             </p>
             <h1 className="mt-3 text-3xl font-black tracking-tight">Manajemen produk</h1>
             <p className="mt-2 text-sm text-slate-300">
-              Kelola menu, harga, stok, SKU, barcode, dan kategori yang disimpan ke MySQL.
+              Kelola menu, harga jual, HPP/modal, stok multi-cabang, SKU, barcode, dan kartu stok di PostgreSQL.
             </p>
+            <button
+              type="button"
+              onClick={openStockCard}
+              className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-white/10 px-4 py-2.5 text-xs font-black text-cyan-200 ring-1 ring-white/15 transition hover:bg-white/20"
+            >
+              <History size={15} />
+              Lihat Kartu Stok (Audit Trail)
+            </button>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4 rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm">
@@ -447,15 +542,23 @@ export default function ProductsPage() {
               className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none focus:border-cyan-300"
               required
             />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               <input
                 type="number"
                 min={0}
                 value={form.price || ""}
                 onChange={(event) => setForm((current) => ({ ...current, price: Number(event.target.value) }))}
-                placeholder="Harga"
-                className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none focus:border-cyan-300"
+                placeholder="Harga Jual"
+                className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm outline-none focus:border-cyan-300"
                 required
+              />
+              <input
+                type="number"
+                min={0}
+                value={form.costPrice || ""}
+                onChange={(event) => setForm((current) => ({ ...current, costPrice: Number(event.target.value) }))}
+                placeholder="HPP / Modal"
+                className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm outline-none focus:border-cyan-300"
               />
               <input
                 type="number"
@@ -463,7 +566,7 @@ export default function ProductsPage() {
                 value={form.stock || ""}
                 onChange={(event) => setForm((current) => ({ ...current, stock: Number(event.target.value) }))}
                 placeholder="Stok"
-                className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none focus:border-cyan-300"
+                className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm outline-none focus:border-cyan-300"
                 required
               />
             </div>
@@ -806,7 +909,14 @@ export default function ProductsPage() {
                         {product.stock}
                       </span>
                     </td>
-                    <td className="font-black text-slate-950">{formatCurrency(product.price)}</td>
+                    <td className="font-black text-slate-950">
+                      <p>{formatCurrency(product.price)}</p>
+                      {(product.costPrice ?? 0) > 0 && (
+                        <p className="text-[11px] font-semibold text-emerald-600">
+                          HPP {formatCurrency(product.costPrice ?? 0)} (Laba {formatCurrency(product.price - (product.costPrice ?? 0))})
+                        </p>
+                      )}
+                    </td>
                     <td>{formatDateTime(product.createdAt)}</td>
                     <td className="text-right">
                       <button type="button" onClick={() => startEdit(product)} className="rounded-xl bg-slate-100 px-3 py-2 font-bold text-slate-700">

@@ -76,6 +76,9 @@ export type ShiftAttendance = {
   status: ShiftStatus;
   openingCash?: number;
   closingCash?: number;
+  expectedCash?: number;
+  cashDifference?: number;
+  notes?: string;
   startedAt: DateField;
   endedAt?: DateField;
 };
@@ -91,6 +94,7 @@ export type Product = {
   name: string;
   nameLower?: string;
   price: number;
+  costPrice?: number;
   stock: number;
   categoryId: string;
   categoryName: string;
@@ -107,6 +111,7 @@ export type Product = {
 export type ProductInput = {
   name: string;
   price: number;
+  costPrice?: number;
   stock: number;
   categoryId: string;
   categoryName: string;
@@ -119,19 +124,24 @@ export type CartItem = {
   productId: string;
   name: string;
   price: number;
+  costPrice?: number;
   qty: number;
   stock: number;
   subtotal: number;
+  categoryId?: string;
   categoryName?: string;
   imageUrl?: string;
+  notes?: string;
 };
 
 export type TransactionItem = {
   productId: string;
   name: string;
   price: number;
+  costPrice?: number;
   qty: number;
   subtotal: number;
+  notes?: string;
 };
 
 export type PaymentMethod = "cash" | "qris" | "debit";
@@ -144,11 +154,19 @@ export type PosTransaction = {
   branchId: string;
   userId: string;
   userName: string;
+  subtotal?: number;
+  taxAmount?: number;
+  discountAmount?: number;
   totalPrice: number;
   paidAmount: number;
   changeAmount: number;
   paymentMethod: PaymentMethod;
+  paymentDetails?: Record<string, number> | null;
   status: TransactionStatus;
+  customerId?: string | null;
+  customerName?: string | null;
+  voidReason?: string | null;
+  voidedAt?: DateField;
   items: TransactionItem[];
   dateKey?: string;
   monthKey?: string;
@@ -166,22 +184,89 @@ export type CheckoutPayload = {
   totalPrice: number;
   paidAmount: number;
   paymentMethod: PaymentMethod;
+  paymentDetails?: Record<string, number>;
   userId: string;
   userName: string;
   branchId: string;
   voucherCode?: string;
   manualDiscount?: any;
+  customerId?: string;
+  customerName?: string;
+  idempotencyKey?: string;
+};
+
+export type Customer = {
+  id: string;
+  name: string;
+  phone?: string;
+  email?: string;
+  points: number;
+  totalSpent: number;
+  visitCount: number;
+  notes?: string;
+  createdAt: DateField;
+  updatedAt?: DateField;
+};
+
+export type StockMovement = {
+  id: string;
+  productId: string;
+  productName: string;
+  branchId: string;
+  type: "sale" | "restock" | "void_return" | "adjustment" | "initial";
+  qtyDelta: number;
+  stockBefore: number;
+  stockAfter: number;
+  referenceId?: string | null;
+  note?: string | null;
+  userId?: string | null;
+  userName?: string | null;
+  createdAt: DateField;
+};
+
+export type HeldOrder = {
+  id: string;
+  label: string;
+  cart: CartItem[];
+  voucherCode?: string;
+  customerId?: string;
+  customerName?: string;
+  savedAt: string;
 };
 
 export type DashboardStats = {
   todayRevenue: number;
+  todayProfit?: number;
   todayTransactions: number;
   averageTransaction: number;
   lowStockCount: number;
+  rangeDays?: number;
+  rangeRevenue?: number;
+  rangeProfit?: number;
+  rangeTransactions?: number;
+  dailyTrend?: Array<{
+    date: string;
+    label: string;
+    revenue: number;
+    profit: number;
+    transactions: number;
+  }>;
+  paymentBreakdown?: Array<{
+    method: string;
+    count: number;
+    revenue: number;
+  }>;
+  lowStockItems?: Array<{
+    id: string;
+    name: string;
+    stock: number;
+    categoryName: string;
+  }>;
   topProducts: Array<{
     name: string;
     qty: number;
     revenue: number;
+    profit?: number;
   }>;
   recentTransactions: PosTransaction[];
 };

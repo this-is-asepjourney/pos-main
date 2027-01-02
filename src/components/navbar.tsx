@@ -42,6 +42,7 @@ const navItems = [
   { label: "Kasir", href: "/", icon: Calculator, roles: ["owner", "admin", "cashier"] },
   { label: "Transaksi", href: "/transactions", icon: Receipt, roles: ["owner", "admin"] },
   { label: "Produk", href: "/products", icon: Package, roles: ["owner", "admin"] },
+  { label: "Pelanggan", href: "/customers", icon: Users, roles: ["owner", "admin", "cashier"] },
   { label: "Shift", href: "/attendance", icon: Clock, roles: ["owner", "admin", "cashier"] },
   { label: "Diskon", href: "/discounts", icon: Sparkles, roles: ["owner", "admin"] },
   { label: "Karyawan", href: "/team", icon: Users, roles: ["owner", "admin"] },

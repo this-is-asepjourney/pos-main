@@ -13,19 +13,20 @@ export const getAttendanceHistory = async (maxItems = 100): Promise<ShiftAttenda
 };
 
 export const startShift = async (
-  userId: string,
-  userName: string,
-  role: TenantRole,
+  _userId?: string,
+  _userName?: string,
+  _role?: TenantRole,
   branchId: string = "main",
+  openingCash: number = 0,
 ): Promise<string> => {
   const response = await fetch("/api/attendance/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, userName, role, branchId }),
+    body: JSON.stringify({ branchId, openingCash }),
   });
 
   if (!response.ok) {
-    const error = await response.json();
+    const error = await response.json().catch(() => ({}));
     throw new Error(error.error || "Gagal memulai shift.");
   }
 
@@ -33,13 +34,30 @@ export const startShift = async (
   return data.id;
 };
 
-export const endShift = async (shiftId: string) => {
+export type ShiftEndSummary = {
+  openingCash: number;
+  cashSales: number;
+  qrisSales: number;
+  debitSales: number;
+  trxCount: number;
+  expectedCash: number;
+  closingCash: number;
+  cashDifference: number;
+};
+
+export const endShift = async (
+  shiftId: string,
+  closingCash?: number,
+  notes?: string,
+): Promise<{ success: boolean; summary?: ShiftEndSummary }> => {
   const response = await fetch(`/api/attendance/${shiftId}/end`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ closingCash, notes }),
   });
 
   if (!response.ok) {
-    const error = await response.json();
+    const error = await response.json().catch(() => ({}));
     throw new Error(error.error || "Gagal mengakhiri shift.");
   }
 

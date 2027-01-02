@@ -51,9 +51,12 @@ services:
       # -- Application Secrets --
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET wajib diisi di file .env}
       - NEXT_PUBLIC_QRIS_STATIC_PAYLOAD=${NEXT_PUBLIC_QRIS_STATIC_PAYLOAD:-}
+      # -- Aaron Core Homelab Event Hub (Opsional untuk Alert Stok/Void/Shift) --
+      - AARON_CORE_URL=${AARON_CORE_URL:-http://aaron-core:8090}
+      - AARON_API_KEY=${AARON_API_KEY:-}
     labels:
       aaron.layer: "apps"
-      aaron.connects_to: "postgres:sql,minio:s3"
+      aaron.connects_to: "postgres:sql,minio:s3,aaron-core:http"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s

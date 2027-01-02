@@ -11,17 +11,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { userId, userName, role, branchId } = (await request.json()) as {
-      userId: string;
-      userName: string;
-      role: string;
+    const body = (await request.json().catch(() => ({}))) as {
       branchId?: string;
+      openingCash?: number;
     };
 
-    // Cek apakah sudah ada shift aktif
+    const openingCash = Math.max(0, Number(body.openingCash) || 0);
+    const branchId = body.branchId || "main";
+
+    // Identitas diambil langsung dari session (anti spoofing)
     const [active] = await pool.query<RowDataPacket[]>(
       "SELECT id FROM attendance WHERE tenant_id = ? AND user_id = ? AND status = 'active' LIMIT 1",
-      [session.tenantId, userId],
+      [session.tenantId, session.uid],
     );
 
     if (active.length > 0) {
@@ -33,12 +34,22 @@ export async function POST(request: Request) {
 
     const id = uuidv4();
     await pool.query(
-      `INSERT INTO attendance (id, tenant_id, user_id, user_name, role, branch_id, status)
-       VALUES (?, ?, ?, ?, ?, ?, 'active')`,
-      [id, session.tenantId, userId, userName, role, branchId ?? "main"],
+      `INSERT INTO attendance (id, tenant_id, user_id, user_name, role, branch_id, status, opening_cash)
+       VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`,
+      [id, session.tenantId, session.uid, session.name, session.role, branchId, openingCash],
     );
 
-    return NextResponse.json({ id }, { status: 201 });
+    const { logActivity } = await import("@/lib/activity");
+    await logActivity({
+      tenantId: session.tenantId,
+      userId: session.uid,
+      userName: session.name,
+      action: "SHIFT_START",
+      description: `Memulai shift di cabang ${branchId} dengan modal awal Rp${openingCash.toLocaleString("id-ID")}`,
+      metadata: { shiftId: id, branchId, openingCash },
+    });
+
+    return NextResponse.json({ id, openingCash }, { status: 201 });
   } catch (error) {
     console.error("Start shift error:", error);
     return NextResponse.json(

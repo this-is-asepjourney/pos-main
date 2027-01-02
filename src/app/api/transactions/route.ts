@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import pool from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { getJakartaDateKey, getJakartaMonthKey } from "@/lib/timezone";
+import { publishAaronEvent } from "@/lib/aaron";
 import type { RowDataPacket } from "@/lib/db";
+
+const VALID_PAYMENT_METHODS = new Set(["cash", "qris", "debit"]);
 
 export async function GET(request: Request) {
   try {
@@ -12,9 +16,15 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const maxItems = Number(searchParams.get("limit") || 50);
+    const maxItems = Math.min(200, Math.max(1, Number(searchParams.get("limit") || 50)));
+    const offset = Math.max(0, Number(searchParams.get("offset") || 0));
     const branchId = searchParams.get("branchId");
     const cashierId = searchParams.get("cashierId");
+    const q = searchParams.get("q")?.trim();
+    const fromDate = searchParams.get("from")?.trim();
+    const toDate = searchParams.get("to")?.trim();
+    const paymentMethod = searchParams.get("paymentMethod")?.trim();
+    const status = searchParams.get("status")?.trim();
 
     let sql = `SELECT * FROM transactions WHERE tenant_id = ?`;
     const params: unknown[] = [session.tenantId];
@@ -27,13 +37,33 @@ export async function GET(request: Request) {
       sql += " AND user_id = ?";
       params.push(cashierId);
     }
+    if (q) {
+      sql += " AND (LOWER(invoice_code) LIKE ? OR LOWER(user_name) LIKE ? OR LOWER(COALESCE(customer_name, '')) LIKE ?)";
+      const like = `%${q.toLowerCase()}%`;
+      params.push(like, like, like);
+    }
+    if (fromDate) {
+      sql += " AND date_key >= ?";
+      params.push(fromDate);
+    }
+    if (toDate) {
+      sql += " AND date_key <= ?";
+      params.push(toDate);
+    }
+    if (paymentMethod && paymentMethod !== "all") {
+      sql += " AND payment_method = ?";
+      params.push(paymentMethod);
+    }
+    if (status && status !== "all") {
+      sql += " AND status = ?";
+      params.push(status);
+    }
 
-    sql += " ORDER BY created_at DESC LIMIT ?";
-    params.push(maxItems);
+    sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?";
+    params.push(maxItems, offset);
 
     const [rows] = await pool.query<RowDataPacket[]>(sql, params);
 
-    // Ambil items untuk setiap transaksi
     const transactionIds = rows.map((r) => r.id);
     let itemsMap: Record<string, RowDataPacket[]> = {};
 
@@ -58,17 +88,30 @@ export async function GET(request: Request) {
       branchId: r.branch_id,
       userId: r.user_id,
       userName: r.user_name,
+      subtotal: Number(r.subtotal ?? r.total_price),
+      taxAmount: Number(r.tax_amount ?? 0),
+      discountAmount: Number(r.discount_amount ?? 0),
       totalPrice: Number(r.total_price),
       paidAmount: Number(r.paid_amount),
       changeAmount: Number(r.change_amount),
       paymentMethod: r.payment_method,
+      paymentDetails:
+        typeof r.payment_details === "string"
+          ? JSON.parse(r.payment_details)
+          : r.payment_details ?? null,
       status: r.status,
+      customerId: r.customer_id ?? null,
+      customerName: r.customer_name ?? null,
+      voidReason: r.void_reason ?? null,
+      voidedAt: r.voided_at ?? null,
       items: (itemsMap[r.id] ?? []).map((item) => ({
         productId: item.product_id,
         name: item.name,
         price: Number(item.price),
+        costPrice: Number(item.cost_price ?? 0),
         qty: item.qty,
         subtotal: Number(item.subtotal),
+        notes: item.notes ?? undefined,
       })),
       dateKey: r.date_key,
       monthKey: r.month_key,
@@ -96,28 +139,53 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       cart: Array<{
         productId: string;
-        name: string;
-        price: number;
         qty: number;
-        stock: number;
-        subtotal: number;
-        categoryId?: string;
+        notes?: string;
       }>;
-      totalPrice: number;
       paidAmount: number;
       paymentMethod: string;
-      userId: string;
-      userName: string;
-      branchId: string;
+      paymentDetails?: Record<string, number>;
+      branchId?: string;
       voucherCode?: string;
       manualDiscount?: any;
+      customerId?: string;
+      idempotencyKey?: string;
     };
 
-    if (!body.cart?.length) {
+    if (!Array.isArray(body.cart) || body.cart.length === 0) {
       return NextResponse.json(
         { error: "Keranjang masih kosong." },
         { status: 400 },
       );
+    }
+
+    const paymentMethod = VALID_PAYMENT_METHODS.has(body.paymentMethod)
+      ? body.paymentMethod
+      : "cash";
+
+    // Validasi qty setiap item di keranjang
+    for (const item of body.cart) {
+      if (!item.productId || !Number.isInteger(item.qty) || item.qty <= 0) {
+        return NextResponse.json(
+          { error: "Jumlah item tidak valid (harus bilangan bulat positif)." },
+          { status: 400 },
+        );
+      }
+    }
+
+    // Idempotency guard untuk mencegah transaksi ganda (double click / offline retry)
+    const idempotencyKey = body.idempotencyKey?.trim() || null;
+    if (idempotencyKey) {
+      const [existing] = await pool.query<RowDataPacket[]>(
+        "SELECT id, invoice_code, total_price, paid_amount, change_amount, payment_method, created_at FROM transactions WHERE tenant_id = ? AND idempotency_key = ? LIMIT 1",
+        [session.tenantId, idempotencyKey],
+      );
+      if (existing[0]) {
+        return NextResponse.json(
+          { invoiceCode: existing[0].invoice_code, deduplicated: true },
+          { status: 200 },
+        );
+      }
     }
 
     const { discountService } = await import("@/lib/services/discount-service");
@@ -125,128 +193,250 @@ export async function POST(request: Request) {
 
     const [tenantRows] = await pool.query<RowDataPacket[]>(
       "SELECT tax_rate, tax_inclusive FROM tenants WHERE id = ?",
-      [session.tenantId]
+      [session.tenantId],
     );
     const taxRate = tenantRows[0]?.tax_rate ? Number(tenantRows[0].tax_rate) : 0;
     const taxInclusive = Boolean(tenantRows[0]?.tax_inclusive);
 
     const [rules, voucher] = await Promise.all([
       discountService.getActiveRules(session.tenantId),
-      body.voucherCode ? discountService.getVoucher(session.tenantId, body.voucherCode) : null
+      body.voucherCode ? discountService.getVoucher(session.tenantId, body.voucherCode) : null,
     ]);
-
-    const pricingResult = calculateOrder({
-      tenantId: session.tenantId,
-      cart: body.cart,
-      voucherCode: body.voucherCode,
-      manualDiscount: body.manualDiscount,
-      taxRate,
-      taxInclusive
-    }, rules, voucher);
-
-    if (pricingResult.errors && pricingResult.errors.length > 0) {
-      return NextResponse.json(
-        { error: pricingResult.errors.join(", ") },
-        { status: 400 },
-      );
-    }
-
-    if (body.paidAmount < pricingResult.total && body.paymentMethod !== 'qris') {
-      return NextResponse.json(
-        { error: "Nominal bayar kurang dari total belanja." },
-        { status: 400 },
-      );
-    }
 
     const transactionId = uuidv4();
     const now = new Date();
-    const dateKey = now.toISOString().slice(0, 10);
-    const monthKey = now.toISOString().slice(0, 7);
+    const dateKey = getJakartaDateKey(now);
+    const monthKey = getJakartaMonthKey(now);
     const datePart = dateKey.replaceAll("-", "");
     const invoiceCode = `INV-${datePart}-${now.getTime().toString().slice(-6)}`;
     const branchId = body.branchId || "main";
+
+    // Identitas kasir selalu diambil dari session terverifikasi
+    const cashierUid = session.uid;
+    const cashierName = session.name;
+
+    let customerId: string | null = null;
+    let customerName: string | null = null;
+
+    const verifiedCart: Array<{
+      productId: string;
+      name: string;
+      price: number;
+      costPrice: number;
+      qty: number;
+      subtotal: number;
+      categoryId?: string;
+      notes?: string;
+      stockBefore: number;
+      stockAfter: number;
+      newTotalStock: number;
+      stockByBranch: Record<string, number>;
+    }> = [];
+
+    let pricingResult: ReturnType<typeof calculateOrder>;
+    let paidAmount = Number(body.paidAmount) || 0;
+    let changeAmount = 0;
 
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
 
-      // Cek stok dan update
+      // Lookup customer bila dipilih
+      if (body.customerId) {
+        const [custRows] = await conn.query<RowDataPacket[]>(
+          "SELECT id, name FROM customers WHERE id = ? AND tenant_id = ? LIMIT 1",
+          [body.customerId, session.tenantId],
+        );
+        if (custRows[0]) {
+          customerId = custRows[0].id;
+          customerName = custRows[0].name;
+        }
+      }
+
+      // Lock dan ambil harga resmi + stok dari DB (anti manipulasi harga client)
       for (const item of body.cart) {
         const [productRows] = await conn.query<RowDataPacket[]>(
-          "SELECT stock_by_branch, total_stock FROM products WHERE id = ? AND tenant_id = ? FOR UPDATE",
+          "SELECT id, name, price, cost_price, category_id, stock_by_branch, total_stock FROM products WHERE id = ? AND tenant_id = ? FOR UPDATE",
           [item.productId, session.tenantId],
         );
 
-        if (!productRows[0]) {
-          throw new Error(`Produk ${item.name} tidak ditemukan.`);
+        const prod = productRows[0];
+        if (!prod) {
+          throw new Error(`Produk tidak ditemukan (${item.productId}).`);
         }
 
-        const stockByBranch =
-          typeof productRows[0].stock_by_branch === "string"
-            ? JSON.parse(productRows[0].stock_by_branch)
-            : productRows[0].stock_by_branch ?? {};
+        const stockByBranch: Record<string, number> =
+          typeof prod.stock_by_branch === "string"
+            ? JSON.parse(prod.stock_by_branch)
+            : { ...(prod.stock_by_branch ?? {}) };
 
-        const branchStock = Number(stockByBranch[branchId] ?? productRows[0].total_stock ?? 0);
+        const branchStock = Number(stockByBranch[branchId] ?? prod.total_stock ?? 0);
         if (branchStock < item.qty) {
-          throw new Error(`Stok ${item.name} tersisa ${branchStock}.`);
+          throw new Error(`Stok ${prod.name} tersisa ${branchStock}.`);
         }
 
-        stockByBranch[branchId] = (stockByBranch[branchId] ?? 0) - item.qty;
-        const newTotal = (productRows[0].total_stock ?? 0) - item.qty;
+        const stockAfter = branchStock - item.qty;
+        stockByBranch[branchId] = stockAfter;
+        const newTotalStock = Object.values(stockByBranch).reduce(
+          (sum, val) => sum + Math.max(0, Number(val) || 0),
+          0,
+        );
 
-        await conn.query(
-          "UPDATE products SET stock_by_branch = ?, total_stock = ? WHERE id = ? AND tenant_id = ?",
-          [JSON.stringify(stockByBranch), newTotal, item.productId, session.tenantId],
+        const officialPrice = Number(prod.price);
+        const officialCost = Number(prod.cost_price ?? 0);
+
+        verifiedCart.push({
+          productId: prod.id,
+          name: prod.name,
+          price: officialPrice,
+          costPrice: officialCost,
+          qty: item.qty,
+          subtotal: officialPrice * item.qty,
+          categoryId: prod.category_id ?? undefined,
+          notes: item.notes?.trim() || undefined,
+          stockBefore: branchStock,
+          stockAfter,
+          newTotalStock,
+          stockByBranch,
+        });
+      }
+
+      // Hitung diskon & pajak memakai harga resmi dari database
+      pricingResult = calculateOrder(
+        {
+          tenantId: session.tenantId,
+          cart: verifiedCart,
+          voucherCode: body.voucherCode,
+          manualDiscount: body.manualDiscount,
+          taxRate,
+          taxInclusive,
+        },
+        rules,
+        voucher,
+      );
+
+      if (pricingResult.errors && pricingResult.errors.length > 0) {
+        await conn.rollback();
+        return NextResponse.json(
+          { error: pricingResult.errors.join(", ") },
+          { status: 400 },
         );
       }
 
-      // Simpan transaksi
+      if (paymentMethod === "qris") {
+        paidAmount = pricingResult.total;
+        changeAmount = 0;
+      } else {
+        if (paidAmount < pricingResult.total) {
+          await conn.rollback();
+          return NextResponse.json(
+            { error: "Nominal bayar kurang dari total belanja." },
+            { status: 400 },
+          );
+        }
+        changeAmount = paidAmount - pricingResult.total;
+      }
+
+      // Update stok produk & catat kartu stok (stock_movements)
+      for (const item of verifiedCart) {
+        await conn.query(
+          "UPDATE products SET stock_by_branch = ?, total_stock = ?, updated_at = NOW() WHERE id = ? AND tenant_id = ?",
+          [JSON.stringify(item.stockByBranch), item.newTotalStock, item.productId, session.tenantId],
+        );
+
+        await conn.query(
+          `INSERT INTO stock_movements
+            (id, tenant_id, product_id, product_name, branch_id, type, qty_delta, stock_before, stock_after, reference_id, note, user_id, user_name)
+           VALUES (?, ?, ?, ?, ?, 'sale', ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            uuidv4(),
+            session.tenantId,
+            item.productId,
+            item.name,
+            branchId,
+            -item.qty,
+            item.stockBefore,
+            item.stockAfter,
+            invoiceCode,
+            `Penjualan ${invoiceCode}`,
+            cashierUid,
+            cashierName,
+          ],
+        );
+      }
+
+      // Simpan transaksi utama
       await conn.query(
-        `INSERT INTO transactions (id, tenant_id, invoice_code, branch_id, user_id, user_name,
-         total_price, paid_amount, change_amount, payment_method, status, date_key, month_key,
-         subtotal, tax_amount, discount_amount, discount_snapshot)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO transactions (
+           id, tenant_id, invoice_code, branch_id, user_id, user_name,
+           total_price, paid_amount, change_amount, payment_method, payment_details, status,
+           date_key, month_key, subtotal, tax_amount, discount_amount, discount_snapshot,
+           customer_id, customer_name, idempotency_key
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           transactionId,
           session.tenantId,
           invoiceCode,
           branchId,
-          body.userId,
-          body.userName,
+          cashierUid,
+          cashierName,
           pricingResult.total,
-          body.paidAmount,
-          body.paymentMethod === 'qris' ? 0 : body.paidAmount - pricingResult.total,
-          body.paymentMethod,
+          paidAmount,
+          changeAmount,
+          paymentMethod,
+          body.paymentDetails ? JSON.stringify(body.paymentDetails) : null,
           dateKey,
           monthKey,
           pricingResult.subtotal,
           pricingResult.taxAmount,
           pricingResult.discountAmount,
           JSON.stringify(pricingResult.appliedDiscounts),
+          customerId,
+          customerName,
+          idempotencyKey,
         ],
       );
 
-      // Simpan items
-      for (const item of body.cart) {
+      // Simpan item transaksi (dengan HPP snapshot & catatan)
+      for (const item of verifiedCart) {
         await conn.query(
-          `INSERT INTO transaction_items (transaction_id, product_id, name, price, qty, subtotal)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [transactionId, item.productId, item.name, item.price, item.qty, item.subtotal],
+          `INSERT INTO transaction_items (transaction_id, product_id, name, price, cost_price, qty, subtotal, notes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            transactionId,
+            item.productId,
+            item.name,
+            item.price,
+            item.costPrice,
+            item.qty,
+            item.subtotal,
+            item.notes ?? null,
+          ],
         );
       }
 
-      // Save transaction discounts
       await discountService.saveTransactionDiscounts(
         transactionId,
         session.tenantId,
         pricingResult.appliedDiscounts,
-        conn
+        conn,
       );
 
-      // Update voucher usage
-      const appliedVoucher = pricingResult.appliedDiscounts.find(ad => ad.type === "VOUCHER");
+      const appliedVoucher = pricingResult.appliedDiscounts.find((ad) => ad.type === "VOUCHER");
       if (appliedVoucher && appliedVoucher.id) {
         await discountService.markVoucherUsed(session.tenantId, appliedVoucher.id, conn);
+      }
+
+      // Update loyalty points & statistik pelanggan jika member dipilih (1 poin / Rp10.000)
+      if (customerId) {
+        const earnedPoints = Math.floor(pricingResult.total / 10000);
+        await conn.query(
+          `UPDATE customers
+           SET points = points + ?, total_spent = total_spent + ?, visit_count = visit_count + 1, updated_at = NOW()
+           WHERE id = ? AND tenant_id = ?`,
+          [earnedPoints, pricingResult.total, customerId, session.tenantId],
+        );
       }
 
       await conn.commit();
@@ -260,14 +450,61 @@ export async function POST(request: Request) {
     const { logActivity } = await import("@/lib/activity");
     await logActivity({
       tenantId: session.tenantId,
-      userId: body.userId || session.uid,
-      userName: body.userName || session.name,
+      userId: cashierUid,
+      userName: cashierName,
       action: "CREATE_TRANSACTION",
-      description: `Membuat transaksi dengan invoice: ${invoiceCode} senilai Rp${pricingResult.total.toLocaleString()}`,
-      metadata: { invoiceCode, total: pricingResult.total, subtotal: pricingResult.subtotal, discount: pricingResult.discountAmount, tax: pricingResult.taxAmount, items: body.cart.length }
+      description: `Membuat transaksi ${invoiceCode} senilai Rp${pricingResult.total.toLocaleString("id-ID")}`,
+      metadata: {
+        invoiceCode,
+        total: pricingResult.total,
+        subtotal: pricingResult.subtotal,
+        discount: pricingResult.discountAmount,
+        tax: pricingResult.taxAmount,
+        items: verifiedCart.length,
+        customerName,
+      },
     });
 
-    return NextResponse.json({ invoiceCode }, { status: 201 });
+    // Notifikasi non-blocking ke Aaron Core bila ada produk menipis (<= 10)
+    const lowStockTriggered = verifiedCart.filter((i) => i.newTotalStock <= 10);
+    if (lowStockTriggered.length > 0) {
+      void publishAaronEvent("low_stock", session.tenantId, {
+        invoice_code: invoiceCode,
+        items: lowStockTriggered.map((i) => ({ name: i.name, remaining: i.newTotalStock })),
+      });
+    }
+
+    const receiptTransaction = {
+      id: transactionId,
+      invoiceCode,
+      branchId,
+      userId: cashierUid,
+      userName: cashierName,
+      subtotal: pricingResult.subtotal,
+      taxAmount: pricingResult.taxAmount,
+      discountAmount: pricingResult.discountAmount,
+      totalPrice: pricingResult.total,
+      paidAmount,
+      changeAmount,
+      paymentMethod,
+      status: "completed" as const,
+      customerId,
+      customerName,
+      dateKey,
+      monthKey,
+      createdAt: now.toISOString(),
+      items: verifiedCart.map((i) => ({
+        productId: i.productId,
+        name: i.name,
+        price: i.price,
+        costPrice: i.costPrice,
+        qty: i.qty,
+        subtotal: i.subtotal,
+        notes: i.notes,
+      })),
+    };
+
+    return NextResponse.json({ invoiceCode, transaction: receiptTransaction }, { status: 201 });
   } catch (error) {
     console.error("Checkout error:", error);
     const message = error instanceof Error ? error.message : "Checkout gagal diproses.";

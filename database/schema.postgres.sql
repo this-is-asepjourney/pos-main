@@ -376,3 +376,73 @@ VALUES
   ('pro', 'Pro', 99000, 'monthly', 3, 1000, 10, 10000, TRUE, TRUE, TRUE, FALSE, FALSE, TRUE),
   ('business', 'Business', 249000, 'monthly', 10, 10000, 50, 100000, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
 ON CONFLICT (id) DO NOTHING;
+
+-- ============================================
+-- Bro-POS v2.5 Schema Upgrades (Idempotent)
+-- ============================================
+
+-- Products: Harga Pokok Penjualan (HPP / Cost Price)
+ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price DECIMAL(15,2) NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_products_barcode ON products (tenant_id, barcode);
+CREATE INDEX IF NOT EXISTS idx_products_sku ON products (tenant_id, sku);
+
+-- Transaction Items: HPP snapshot & catatan per item
+ALTER TABLE transaction_items ADD COLUMN IF NOT EXISTS cost_price DECIMAL(15,2) NOT NULL DEFAULT 0;
+ALTER TABLE transaction_items ADD COLUMN IF NOT EXISTS notes TEXT;
+
+-- Transactions: CRM customer, void/refund metadata, split payment details & idempotency
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS customer_id VARCHAR(64);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS void_reason TEXT;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS voided_by VARCHAR(64);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS voided_at TIMESTAMPTZ NULL;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(100);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS payment_details JSONB;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_idempotency
+  ON transactions (tenant_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_transactions_tenant_date_status
+  ON transactions (tenant_id, date_key, status);
+
+-- Attendance / Shifts: Reconcile kas laci (expected cash, selisih, catatan)
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS expected_cash DECIMAL(15,2) DEFAULT 0;
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS cash_difference DECIMAL(15,2) DEFAULT 0;
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS notes TEXT;
+
+-- Customers (CRM & Loyalty Points)
+CREATE TABLE IF NOT EXISTS customers (
+  id VARCHAR(64) PRIMARY KEY,
+  tenant_id VARCHAR(64) NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  name VARCHAR(255) NOT NULL,
+  phone VARCHAR(50),
+  email VARCHAR(255),
+  points INT NOT NULL DEFAULT 0,
+  total_spent DECIMAL(15,2) NOT NULL DEFAULT 0,
+  visit_count INT NOT NULL DEFAULT 0,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_customers_tenant ON customers (tenant_id);
+CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers (tenant_id, phone);
+
+-- Stock Movements (Kartu Stok & Audit Trail Inventori)
+CREATE TABLE IF NOT EXISTS stock_movements (
+  id VARCHAR(64) PRIMARY KEY,
+  tenant_id VARCHAR(64) NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  product_id VARCHAR(64) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  product_name VARCHAR(255) NOT NULL,
+  branch_id VARCHAR(64) NOT NULL DEFAULT 'main',
+  type VARCHAR(30) NOT NULL CHECK (type IN ('sale','restock','void_return','adjustment','initial')),
+  qty_delta INT NOT NULL,
+  stock_before INT NOT NULL DEFAULT 0,
+  stock_after INT NOT NULL DEFAULT 0,
+  reference_id VARCHAR(100),
+  note TEXT,
+  user_id VARCHAR(64),
+  user_name VARCHAR(255),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_tenant_created
+  ON stock_movements (tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_product
+  ON stock_movements (product_id, created_at DESC);

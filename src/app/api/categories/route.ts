@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import pool from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { requireManagerSession } from "@/lib/rbac";
 import type { RowDataPacket } from "@/lib/db";
 
 export async function GET() {
@@ -35,9 +36,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const session = await getSession();
-    if (!session?.tenantId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const denied = requireManagerSession(session);
+    if (denied) return denied;
 
     const { name } = (await request.json()) as { name: string };
 
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 
     await pool.query(
       "INSERT INTO categories (id, tenant_id, name) VALUES (?, ?, ?)",
-      [id, session.tenantId, name.trim()],
+      [id, session!.tenantId, name.trim()],
     );
 
     return NextResponse.json({ id }, { status: 201 });

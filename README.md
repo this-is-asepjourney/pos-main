@@ -1,6 +1,26 @@
-# Bro-POS (NusaPOS) — Homelab Edition
+# Bro-POS v2.5 (NusaPOS) — Homelab Edition
 
-Sistem POS kasir multitenant profesional berbasis Next.js App Router, TypeScript, Tailwind CSS, **PostgreSQL 16**, dan **MinIO / Silo S3** yang telah dikonfigurasi penuh untuk infrastruktur **Homelab** (`postgres`, `minio`, `homelab_router`, `homelab_dns`, `aaron-core`, `uptime-kuma`, dan `cloudflared`).
+Sistem POS kasir multitenant profesional **v2.5.0** berbasis Next.js App Router, TypeScript, Tailwind CSS, **PostgreSQL 16**, dan **MinIO / Silo S3** yang telah dikonfigurasi penuh untuk infrastruktur **Homelab** (`postgres`, `minio`, `homelab_router`, `homelab_dns`, `aaron-core`, `uptime-kuma`, dan `cloudflared`).
+
+## Pembaruan Utama Bro-POS v2.5
+
+- **Perbaikan Kritis & Keamanan (P0)**
+  - Memperbaiki crash PostgreSQL akibat fungsi MySQL `UUID()` pada `auth_logs` & `activity_logs`.
+  - Perhitungan harga checkout 100% **server-side** dari tabel `products` + proteksi `idempotency_key` + identitas kasir paksa dari JWT session.
+  - Memperbaiki bug multi-cabang saat edit produk agar stok cabang lain tidak tertimpa.
+  - Standarisasi zona waktu **WIB (`Asia/Jakarta`)** pada seluruh `date_key`, `month_key`, dan analitik dashboard.
+  - Penegakan **RBAC server-side** (`owner`/`admin` vs `cashier`) pada mutasi produk, kategori, dan transaksi.
+- **Kasir Pro & Struk Thermal**
+  - Cetak **Struk Thermal 58mm / 80mm** (`@media print`) + **Kirim Struk via WhatsApp**.
+  - Pencarian cepat by Nama, SKU, atau **USB/Bluetooth Barcode Scanner** (`Enter` langsung masuk keranjang).
+  - Shortcut keyboard (`F2` Cari/Scan, `F8` Hold Order, `F9` Bayar), tombol uang cepat, catatan per item, dan **Hold / Park Order**.
+  - Alur **Void & Refund** khusus Owner/Admin dengan pemulihan stok otomatis.
+- **Shift Z-Report, HPP, Kartu Stok, CRM & Analitik**
+  - Input **Modal Awal (Opening Cash)** & **Rekonsiliasi Kas Laci (Closing Cash vs Expected Cash + Selisih)**.
+  - Harga Pokok (**HPP / `cost_price`**), estimasi **Laba Kotor**, dan **Kartu Stok (`stock_movements`)**.
+  - Halaman **CRM Pelanggan & Loyalty Points** (`/customers`, otomatis 1 poin per Rp10.000 belanja).
+  - **Dashboard Analitik Recharts** (filter 1/7/14/30 hari, tren omzet & laba, breakdown metode bayar, dan daftar stok perlu restock).
+  - Integrasi notifikasi non-blocking ke **Aaron Core MQTT Hub** (`low_stock`, `transaction_voided`, `shift_closed`) & manifest **PWA**.
 
 ## Integrasi Homelab
 

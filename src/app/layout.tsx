@@ -14,9 +14,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Bro-POS - Smart Cashier System",
-  description: "Sistem POS modern untuk kasir, stok, produk, dan laporan bisnis.",
+  title: "Bro-POS v2.5 - Smart Cashier System",
+  description: "Sistem POS modern untuk kasir, stok, produk, CRM, dan laporan bisnis.",
   applicationName: "Bro-POS",
+  manifest: "/manifest.json",
   icons: {
     icon: "/icon.svg",
     shortcut: "/icon.svg",

@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const statusFilter = searchParams.get("status");
-    const maxItems = Number(searchParams.get("limit") || 100);
+    const maxItems = Math.min(200, Math.max(1, Number(searchParams.get("limit") || 100)));
 
     let sql = "SELECT * FROM attendance WHERE tenant_id = ?";
     const params: unknown[] = [session.tenantId];
@@ -34,8 +34,11 @@ export async function GET(request: Request) {
       role: r.role,
       branchId: r.branch_id,
       status: r.status,
-      openingCash: r.opening_cash ? Number(r.opening_cash) : undefined,
-      closingCash: r.closing_cash ? Number(r.closing_cash) : undefined,
+      openingCash: r.opening_cash != null ? Number(r.opening_cash) : 0,
+      closingCash: r.closing_cash != null ? Number(r.closing_cash) : undefined,
+      expectedCash: r.expected_cash != null ? Number(r.expected_cash) : undefined,
+      cashDifference: r.cash_difference != null ? Number(r.cash_difference) : undefined,
+      notes: r.notes ?? undefined,
       startedAt: r.started_at,
       endedAt: r.ended_at,
     }));
