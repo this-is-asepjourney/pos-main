@@ -1,47 +1,76 @@
-# NusaPOS - Professional Cashier System
+# Bro-POS (NusaPOS) — Homelab Edition
 
-Sistem POS kasir profesional berbasis Next.js App Router, TypeScript, Tailwind, dan Firebase. Project ini mengikuti blueprint di `bluprint.md` dengan koleksi Firestore `users`, `categories`, `products`, dan `transactions`.
+Sistem POS kasir multitenant profesional berbasis Next.js App Router, TypeScript, Tailwind CSS, **PostgreSQL 16**, dan **MinIO / Silo S3** yang telah dikonfigurasi penuh untuk infrastruktur **Homelab** (`postgres`, `minio`, `homelab_router`, `homelab_dns`, `aaron-core`, `uptime-kuma`, dan `cloudflared`).
 
-## Setup
+## Integrasi Homelab
+
+| Komponen | Nilai |
+|---|---|
+| Container | `bro-pos-web` (Docker network eksternal `homelab`) |
+| Port Host / Internal | `4000` (`http://bro-pos-web:4000`) |
+| Database PostgreSQL | `bro_pos` di `postgres:5432` (pool `PG_POOL_MAX=5`) |
+| Object Storage | Bucket `pos-bucket` (private, diproksi via `/api/files`) di `minio:9000` |
+| Health Endpoint | `GET /api/health` (verifikasi app + koneksi PostgreSQL) |
+| Akses LAN / Tailscale | `http://192.168.25.105:4000` / `http://100.78.113.53:4000` |
+| Domain Lokal | `http://pos.homelab` / `http://pos.tailscale.homelab` |
+| Domain Publik (CF) | `https://pos.homelabfa.online` |
+| Resource Guardrail | `mem_limit: 256m`, `NODE_OPTIONS=--max-old-space-size=192`, `NEXT_BUILD_CPUS=1` |
+| Aaron Core Labels | `aaron.layer=apps`, `aaron.connects_to=postgres:sql,minio:s3` |
+
+## Deploy di Server Homelab
+
+Pastikan stack homelab utama sudah berjalan (`cd ~/homelab && ./up_homelab.sh`), lalu:
+
+```bash
+cd ~/homelab/pos-main
+
+# 1. Pastikan .env sesuai kredensial homelab
+cp -n .env.example .env
+nano .env
+
+# 2. Jalankan setup otomatis (buat DB bro_pos, apply schema, buat bucket MinIO, build throttled & start)
+chmod +x setup_homelab.sh
+./setup_homelab.sh
+```
+
+### Opsional: Sinkronkan Rute Publik & Monitoring
+
+Dari folder root `~/homelab`:
+
+```bash
+# Sync subdomain pos.homelabfa.online ke Cloudflare Tunnel
+./scripts/sync-cloudflare-routes.sh
+
+# Sync monitor bro-pos-web (/api/health) ke Uptime Kuma
+./scripts/sync-uptime-kuma.sh
+```
+
+## Inisialisasi Database & Bucket Manual
+
+Jika perlu menjalankan ulang inisialisasi schema PostgreSQL + bucket MinIO:
+
+```bash
+# Dari dalam container bro-pos-web (tidak butuh Node.js di host)
+docker exec bro-pos-web node database/init-postgres.js
+
+# Atau langsung di host/dev lokal
+npm run db:init
+```
+
+## Development Lokal
 
 ```bash
 npm install
-cp .env.example .env.local
-```
-
-Isi `.env.local` dengan konfigurasi Firebase Web App. Jika env belum diisi, aplikasi berjalan dalam demo mode memakai data contoh agar UI tetap bisa diuji.
-
-Jika ingin upload gambar produk via Cloudinary, isi juga:
-
-- `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`
-- `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` (unsigned preset)
-- `NEXT_PUBLIC_CLOUDINARY_FOLDER` (opsional, default contoh: `pos-products`)
-
-## Development
-
-```bash
+cp .env.example .env
+# Ubah POSTGRES_HOST & MINIO_ENDPOINT ke 192.168.25.105 (LAN) atau 100.78.113.53 (Tailscale)
+npm run db:init
 npm run dev
 ```
 
-Buka [http://localhost:3000](http://localhost:3000).
+## Fitur Utama
 
-## Fitur
-
-- Kasir cepat dengan pencarian produk, filter kategori, cart sidebar, pembayaran, kembalian, dan checkout.
-- Role-based access: `admin` untuk dashboard + manage produk/categories/transaksi, `cashier` untuk halaman kasir.
-- Dashboard owner berisi omzet, jumlah transaksi, rata-rata transaksi, stok rendah, grafik, dan produk terlaris.
-- Manajemen produk dan kategori dengan struktur data Firestore terdenormalisasi (CRUD). Gambar produk bisa via URL manual atau upload Cloudinary, tanpa Firebase Storage.
-- Riwayat transaksi dengan detail invoice dan item transaksi tersimpan penuh.
-- `firestore.rules` dengan validasi role `admin` dan `cashier`.
-
-## Firebase
-
-Deploy rules awal:
-
-```bash
-firebase deploy --only firestore:rules
-```
-
-Untuk produksi, buat user lewat Firebase Auth, lalu isi koleksi `users` sesuai role `admin` atau `cashier` (doc ID harus sama dengan `uid` user Auth).
-
-Project ini tidak memakai Firebase Storage agar tetap sederhana dan bebas dari ketergantungan storage. Jika butuh gambar produk, gunakan URL gambar eksternal yang sudah tersedia.
+- Kasir cepat dengan pencarian produk, filter kategori, cart sidebar, diskon/voucher, QRIS, pembayaran, kembalian, dan checkout.
+- Multitenant & role-based access (`owner`, `admin`, `cashier`, serta panel `superadmin`).
+- Manajemen cabang, shift/absensi kasir, kategori, produk, restock, dan riwayat transaksi + export Excel.
+- Upload gambar & bukti pembayaran ke MinIO S3 melalui proxy internal `/api/files`.
+- Autentikasi JWT + refresh session + proteksi brute-force di PostgreSQL.

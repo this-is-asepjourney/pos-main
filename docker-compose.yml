@@ -1,3 +1,9 @@
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   web:
     build:
@@ -5,10 +11,16 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_QRIS_STATIC_PAYLOAD: ${NEXT_PUBLIC_QRIS_STATIC_PAYLOAD:-}
-        NODE_MAX_OLD_SPACE_SIZE: ${NODE_MAX_OLD_SPACE_SIZE:-1024}
+        NODE_MAX_OLD_SPACE_SIZE: ${NODE_MAX_OLD_SPACE_SIZE:-768}
         NEXT_BUILD_CPUS: ${NEXT_BUILD_CPUS:-1}
     image: professional-pos-cashier:latest
     container_name: bro-pos-web
+    init: true
+    restart: unless-stopped
+    mem_limit: 256m
+    mem_reservation: 64m
+    cpu_shares: 512
+    logging: *default-logging
     ports:
       - "${APP_PORT:-4000}:4000"
     extra_hosts:
@@ -16,22 +28,41 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=4000
+      - HOSTNAME=0.0.0.0
       - TZ=${TZ:-Asia/Jakarta}
-      # -- PostgreSQL Database --
-      - POSTGRES_HOST=${POSTGRES_HOST:-192.168.25.105}
+      - NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=192}
+      - SECURE_COOKIE=${SECURE_COOKIE:-false}
+      # -- PostgreSQL 16 (Homelab Internal Network) --
+      - POSTGRES_HOST=${POSTGRES_HOST:-postgres}
       - POSTGRES_PORT=${POSTGRES_PORT:-5432}
       - POSTGRES_USER=${POSTGRES_USER:-fadb}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - POSTGRES_DB=${POSTGRES_DB:-fadb}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-wokeh123}
+      - POSTGRES_DB=${POSTGRES_DB:-bro_pos}
       - POSTGRES_SSL=${POSTGRES_SSL:-false}
-      # -- MinIO S3 Object Storage --
-      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-192.168.25.105}
+      - PG_POOL_MAX=${PG_POOL_MAX:-5}
+      # -- MinIO / Silo S3 Object Storage (Homelab Internal Network) --
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-minio}
       - MINIO_PORT=${MINIO_PORT:-9000}
       - MINIO_USE_SSL=${MINIO_USE_SSL:-false}
       - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-admin}
-      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-admin12345}
       - MINIO_BUCKET_NAME=${MINIO_BUCKET_NAME:-pos-bucket}
+      - MINIO_REGION=${MINIO_REGION:-us-east-1}
       # -- Application Secrets --
-      - JWT_SECRET=${JWT_SECRET}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET wajib diisi di file .env}
       - NEXT_PUBLIC_QRIS_STATIC_PAYLOAD=${NEXT_PUBLIC_QRIS_STATIC_PAYLOAD:-}
-    restart: unless-stopped
+    labels:
+      aaron.layer: "apps"
+      aaron.connects_to: "postgres:sql,minio:s3"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - homelab
+
+networks:
+  homelab:
+    external: true

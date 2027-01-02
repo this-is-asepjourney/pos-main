@@ -12,6 +12,7 @@ export async function middleware(request: NextRequest) {
   const isDashboard = request.nextUrl.pathname.startsWith("/dashboard");
   const isAdmin = request.nextUrl.pathname.startsWith("/admin");
   const isProtectedApi = request.nextUrl.pathname.startsWith("/api/") && 
+    !request.nextUrl.pathname.startsWith("/api/health") &&
     !request.nextUrl.pathname.startsWith("/api/auth/login") &&
     !request.nextUrl.pathname.startsWith("/api/auth/refresh") &&
     !request.nextUrl.pathname.startsWith("/api/auth/register");

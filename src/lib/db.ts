@@ -14,6 +14,8 @@ export interface ResultSetHeader {
   rowCount: number;
 }
 
+const poolMax = Number(process.env.PG_POOL_MAX ?? 5);
+
 const pgPool = new Pool(
   process.env.DATABASE_URL
     ? {
@@ -22,7 +24,9 @@ const pgPool = new Pool(
           process.env.POSTGRES_SSL === "true"
             ? { rejectUnauthorized: false }
             : false,
-        max: 10,
+        max: Number.isFinite(poolMax) && poolMax > 0 ? poolMax : 5,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 5000,
       }
     : {
         host:
@@ -33,12 +37,14 @@ const pgPool = new Pool(
         port: Number(process.env.POSTGRES_PORT ?? process.env.PGPORT ?? 5432),
         user: process.env.POSTGRES_USER ?? process.env.PGUSER ?? "fadb",
         password: process.env.POSTGRES_PASSWORD ?? process.env.PGPASSWORD ?? "",
-        database: process.env.POSTGRES_DB ?? process.env.PGDATABASE ?? "fadb",
+        database: process.env.POSTGRES_DB ?? process.env.PGDATABASE ?? "bro_pos",
         ssl:
           process.env.POSTGRES_SSL === "true"
             ? { rejectUnauthorized: false }
             : false,
-        max: 10,
+        max: Number.isFinite(poolMax) && poolMax > 0 ? poolMax : 5,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 5000,
       }
 );
 
